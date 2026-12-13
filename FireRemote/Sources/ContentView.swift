@@ -17,38 +17,50 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             bgColor.ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                topBar
+            GeometryReader { geo in
+                let h = geo.size.height
+                let w = geo.size.width
+                let compact = h < 700
+                let spacing: CGFloat = compact ? 8 : 11
+                let dpadSize: CGFloat = min(w * 0.56, max(164, min(224, h * 0.29)))
+                let navHeight: CGFloat = compact ? 46 : 54
+                let rowHeight: CGFloat = compact ? 40 : 46
+                let shortcutHeight: CGFloat = compact ? 36 : 40
 
-                if store.status == .awaitingAuth {
-                    authBanner
-                }
+                VStack(spacing: spacing) {
+                    topBar(height: compact ? 40 : 44)
 
-                Spacer(minLength: 2)
-
-                modeAndSearchRow
-
-                if useTouchpad {
-                    TouchpadView { key in
-                        store.sendKey(key)
+                    if store.status == .awaitingAuth {
+                        authBanner
                     }
-                } else {
-                    DPadView(accentColor: accentColor) { key in
-                        store.sendKey(key)
+
+                    Spacer(minLength: 0)
+
+                    modeAndSearchRow
+
+                    if useTouchpad {
+                        TouchpadView(height: dpadSize) { key in
+                            store.sendKey(key)
+                        }
+                    } else {
+                        DPadView(size: dpadSize, accentColor: accentColor) { key in
+                            store.sendKey(key)
+                        }
                     }
+
+                    Spacer(minLength: 0)
+
+                    navRow(height: navHeight)
+                    mediaRow(height: rowHeight)
+                    volumeRow(height: rowHeight)
+                    utilityRow(height: rowHeight)
+                    shortcutsRow(height: shortcutHeight)
                 }
-
-                Spacer(minLength: 2)
-
-                navRow
-                mediaRow
-                volumeRow
-                utilityRow
-                shortcutsRow
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+                .frame(width: w, height: h)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
 
             if let toast = store.toastMessage {
                 Text(toast)
@@ -59,7 +71,7 @@ struct ContentView: View {
                     .background(elevatedColor.opacity(0.96), in: Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
-                    .padding(.top, 60)
+                    .padding(.top, 56)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                     .zIndex(50)
             }
@@ -81,15 +93,15 @@ struct ContentView: View {
 
     // MARK: - Top Bar
 
-    private var topBar: some View {
+    private func topBar(height: CGFloat) -> some View {
         HStack(spacing: 10) {
             Button {
                 store.sendKey(.power, heavyHaptic: true)
             } label: {
                 Image(systemName: "power")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.red)
-                    .frame(width: 44, height: 44)
+                    .frame(width: height, height: height)
                     .background(surfaceColor, in: Circle())
                     .overlay(Circle().stroke(Color.white.opacity(0.09), lineWidth: 1))
             }
@@ -108,13 +120,14 @@ struct ContentView: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.gray)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(height: height)
                 .padding(.horizontal, 12)
                 .background(surfaceColor, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1))
@@ -124,9 +137,9 @@ struct ContentView: View {
                 store.toggleHaptics()
             } label: {
                 Image(systemName: store.hapticsEnabled ? "iphone.radiowaves.left.and.right" : "iphone.slash")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(store.hapticsEnabled ? accentColor : .gray)
-                    .frame(width: 44, height: 44)
+                    .frame(width: height, height: height)
                     .background(surfaceColor, in: Circle())
                     .overlay(Circle().stroke(Color.white.opacity(0.09), lineWidth: 1))
             }
@@ -161,15 +174,15 @@ struct ContentView: View {
             Text("📺").font(.title3)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Autorize na TV")
-                    .font(.subheadline.bold())
+                    .font(.caption.bold())
                     .foregroundColor(.orange)
                 Text("Marque \"Sempre permitir\" e clique em Permitir no Fire Stick.")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.white.opacity(0.9))
             }
             Spacer()
         }
-        .padding(12)
+        .padding(10)
         .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.45), lineWidth: 1))
     }
@@ -200,9 +213,9 @@ struct ContentView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "mic.fill")
-                        .font(.caption.bold())
+                        .font(.caption2.bold())
                         .foregroundColor(.white)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 22, height: 22)
                         .background(
                             LinearGradient(
                                 colors: [Color(red: 0, green: 0.82, blue: 1), Color(red: 0, green: 0.47, blue: 1)],
@@ -216,8 +229,8 @@ struct ContentView: View {
                         .foregroundColor(Color(red: 0.9, green: 0.97, blue: 1))
                 }
                 .padding(.leading, 6)
-                .padding(.trailing, 12)
-                .frame(height: 36)
+                .padding(.trailing, 11)
+                .frame(height: 34)
                 .background(Color.cyan.opacity(0.18), in: Capsule())
                 .overlay(Capsule().stroke(Color.cyan.opacity(0.45), lineWidth: 1))
             }
@@ -229,31 +242,31 @@ struct ContentView: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundColor(selected ? .white : .gray)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
                 .background(selected ? elevatedColor : .clear, in: Capsule())
         }
     }
 
     // MARK: - Navigation, Media, Volume, Utilities, Shortcuts
 
-    private var navRow: some View {
-        HStack(spacing: 12) {
-            remoteButton(icon: "arrow.uturn.left", label: "Voltar") { store.sendKey(.back) }
-            remoteButton(icon: "house.fill", label: "Início", tint: accentColor) { store.sendKey(.home) }
-            remoteButton(icon: "line.3.horizontal", label: "Menu") { store.sendKey(.menu) }
+    private func navRow(height: CGFloat) -> some View {
+        HStack(spacing: 10) {
+            remoteButton(icon: "arrow.uturn.left", label: "Voltar", height: height) { store.sendKey(.back) }
+            remoteButton(icon: "house.fill", label: "Início", tint: accentColor, height: height) { store.sendKey(.home) }
+            remoteButton(icon: "line.3.horizontal", label: "Menu", height: height) { store.sendKey(.menu) }
         }
     }
 
-    private var mediaRow: some View {
-        HStack(spacing: 12) {
-            compactButton(icon: "backward.fill") { store.sendKey(.rewind) }
-            compactButton(icon: "playpause.fill") { store.sendKey(.playPause) }
-            compactButton(icon: "forward.fill") { store.sendKey(.fastForward) }
+    private func mediaRow(height: CGFloat) -> some View {
+        HStack(spacing: 10) {
+            compactButton(icon: "backward.fill", height: height) { store.sendKey(.rewind) }
+            compactButton(icon: "playpause.fill", height: height) { store.sendKey(.playPause) }
+            compactButton(icon: "forward.fill", height: height) { store.sendKey(.fastForward) }
         }
     }
 
-    private var volumeRow: some View {
+    private func volumeRow(height: CGFloat) -> some View {
         HStack(spacing: 0) {
             RepeatButton(action: { store.sendKey(.volumeDown) }) {
                 Image(systemName: "minus")
@@ -277,13 +290,13 @@ struct ContentView: View {
             }
         }
         .foregroundColor(.white)
-        .frame(height: 46)
+        .frame(height: height)
         .background(surfaceColor, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1))
     }
 
-    private var utilityRow: some View {
-        HStack(spacing: 12) {
+    private func utilityRow(height: CGFloat) -> some View {
+        HStack(spacing: 10) {
             Button {
                 store.triggerHaptic()
                 showKeyboard = true
@@ -292,9 +305,9 @@ struct ContentView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                    .frame(height: height)
+                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.09), lineWidth: 1))
             }
 
             Button {
@@ -305,14 +318,14 @@ struct ContentView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                    .frame(height: height)
+                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.09), lineWidth: 1))
             }
         }
     }
 
-    private var shortcutsRow: some View {
+    private func shortcutsRow(height: CGFloat) -> some View {
         HStack(spacing: 8) {
             ForEach(FireApp.pinned) { app in
                 Button {
@@ -322,9 +335,9 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .heavy))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 40)
+                        .frame(height: height)
                         .background(app.color.gradient, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.16), lineWidth: 1))
                 }
@@ -332,32 +345,32 @@ struct ContentView: View {
         }
     }
 
-    private func remoteButton(icon: String, label: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
+    private func remoteButton(icon: String, label: String, tint: Color = .white, height: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(tint)
                 Text(label)
                     .font(.caption2.weight(.medium))
                     .foregroundColor(.gray)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(surfaceColor, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.09), lineWidth: 1))
+            .frame(height: height)
+            .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
         }
     }
 
-    private func compactButton(icon: String, action: @escaping () -> Void) -> some View {
+    private func compactButton(icon: String, height: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
-                .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                .frame(height: height)
+                .background(surfaceColor, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.09), lineWidth: 1))
         }
     }
 }
@@ -365,10 +378,15 @@ struct ContentView: View {
 // MARK: - Circular D-Pad
 
 private struct DPadView: View {
+    let size: CGFloat
     let accentColor: Color
     let onKey: (RemoteKey) -> Void
 
     var body: some View {
+        let okSize = size * 0.38
+        let hitMajor = size * 0.44
+        let hitMinor = size * 0.29
+
         ZStack {
             Circle()
                 .fill(
@@ -376,64 +394,59 @@ private struct DPadView: View {
                         colors: [Color(red: 0.16, green: 0.16, blue: 0.21), Color(red: 0.09, green: 0.09, blue: 0.12)],
                         center: .top,
                         startRadius: 10,
-                        endRadius: 160
+                        endRadius: size * 0.72
                     )
                 )
                 .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
 
-            // Up
             VStack {
                 RepeatButton(action: { onKey(.up) }) {
                     Image(systemName: "chevron.up")
-                        .font(.title2.weight(.bold))
+                        .font(.title3.weight(.bold))
                         .foregroundColor(.white.opacity(0.88))
-                        .frame(width: 100, height: 64)
+                        .frame(width: hitMajor, height: hitMinor)
                 }
                 Spacer()
             }
 
-            // Down
             VStack {
                 Spacer()
                 RepeatButton(action: { onKey(.down) }) {
                     Image(systemName: "chevron.down")
-                        .font(.title2.weight(.bold))
+                        .font(.title3.weight(.bold))
                         .foregroundColor(.white.opacity(0.88))
-                        .frame(width: 100, height: 64)
+                        .frame(width: hitMajor, height: hitMinor)
                 }
             }
 
-            // Left
             HStack {
                 RepeatButton(action: { onKey(.left) }) {
                     Image(systemName: "chevron.left")
-                        .font(.title2.weight(.bold))
+                        .font(.title3.weight(.bold))
                         .foregroundColor(.white.opacity(0.88))
-                        .frame(width: 64, height: 100)
+                        .frame(width: hitMinor, height: hitMajor)
                 }
                 Spacer()
             }
 
-            // Right
             HStack {
                 Spacer()
                 RepeatButton(action: { onKey(.right) }) {
                     Image(systemName: "chevron.right")
-                        .font(.title2.weight(.bold))
+                        .font(.title3.weight(.bold))
                         .foregroundColor(.white.opacity(0.88))
-                        .frame(width: 64, height: 100)
+                        .frame(width: hitMinor, height: hitMajor)
                 }
             }
 
-            // OK Center
             Button {
                 onKey(.select)
             } label: {
                 Text("OK")
                     .font(.headline.bold())
                     .foregroundColor(.white)
-                    .frame(width: 86, height: 86)
+                    .frame(width: okSize, height: okSize)
                     .background(
                         LinearGradient(
                             colors: [Color(red: 1.0, green: 0.48, blue: 0.1), Color(red: 0.91, green: 0.3, blue: 0.0)],
@@ -443,16 +456,17 @@ private struct DPadView: View {
                         in: Circle()
                     )
                     .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
-                    .shadow(color: accentColor.opacity(0.35), radius: 12, y: 4)
+                    .shadow(color: accentColor.opacity(0.35), radius: 10, y: 4)
             }
         }
-        .frame(width: 224, height: 224)
+        .frame(width: size, height: size)
     }
 }
 
 // MARK: - Touchpad
 
 private struct TouchpadView: View {
+    let height: CGFloat
     let onKey: (RemoteKey) -> Void
     @State private var lastStepLocation: CGPoint?
     @State private var moved = false
@@ -461,9 +475,9 @@ private struct TouchpadView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 26)
+            RoundedRectangle(cornerRadius: 24)
                 .fill(Color(red: 0.10, green: 0.10, blue: 0.14))
-                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.14), lineWidth: 1))
 
             VStack(spacing: 4) {
                 Text("Deslize para navegar")
@@ -475,7 +489,7 @@ private struct TouchpadView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 224)
+        .frame(height: height)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in

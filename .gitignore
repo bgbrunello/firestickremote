@@ -1,0 +1,6 @@
+*.ipa
+*.zip
+FireRemote/FireRemote-IPA/
+build/
+Payload/
+FireRemote.xcodeproj/
