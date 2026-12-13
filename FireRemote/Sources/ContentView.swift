@@ -1,0 +1,543 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject var store: RemoteStore
+
+    @State private var useTouchpad = false
+    @State private var showSettings = false
+    @State private var showKeyboard = false
+    @State private var showApps = false
+
+    private let bgColor = Color(red: 0.043, green: 0.043, blue: 0.059)
+    private let surfaceColor = Color(red: 0.09, green: 0.09, blue: 0.12)
+    private let elevatedColor = Color(red: 0.133, green: 0.133, blue: 0.176)
+    private let accentColor = Color(red: 1.0, green: 0.416, blue: 0.0)
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            bgColor.ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                topBar
+
+                if store.status == .awaitingAuth {
+                    authBanner
+                }
+
+                Spacer(minLength: 2)
+
+                modeAndSearchRow
+
+                if useTouchpad {
+                    TouchpadView { key in
+                        store.sendKey(key)
+                    }
+                } else {
+                    DPadView(accentColor: accentColor) { key in
+                        store.sendKey(key)
+                    }
+                }
+
+                Spacer(minLength: 2)
+
+                navRow
+                mediaRow
+                volumeRow
+                utilityRow
+                shortcutsRow
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+
+            if let toast = store.toastMessage {
+                Text(toast)
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(elevatedColor.opacity(0.96), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+                    .padding(.top, 60)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .zIndex(50)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showKeyboard) {
+            KeyboardSheet()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showApps) {
+            AppsSheet()
+                .environmentObject(store)
+        }
+    }
+
+    // MARK: - Top Bar
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                store.sendKey(.power, heavyHaptic: true)
+            } label: {
+                Image(systemName: "power")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.red)
+                    .frame(width: 44, height: 44)
+                    .background(surfaceColor, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.09), lineWidth: 1))
+            }
+
+            Button {
+                store.triggerHaptic()
+                showSettings = true
+            } label: {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(statusDotColor)
+                        .frame(width: 9, height: 9)
+                        .shadow(color: statusDotColor.opacity(0.7), radius: 4)
+
+                    Text(statusTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .padding(.horizontal, 12)
+                .background(surfaceColor, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1))
+            }
+
+            Button {
+                store.toggleHaptics()
+            } label: {
+                Image(systemName: store.hapticsEnabled ? "iphone.radiowaves.left.and.right" : "iphone.slash")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundColor(store.hapticsEnabled ? accentColor : .gray)
+                    .frame(width: 44, height: 44)
+                    .background(surfaceColor, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.09), lineWidth: 1))
+            }
+        }
+    }
+
+    private var statusDotColor: Color {
+        switch store.status {
+        case .connected: return .green
+        case .connecting, .awaitingAuth: return .orange
+        case .disconnected, .error: return .red
+        }
+    }
+
+    private var statusTitle: String {
+        switch store.status {
+        case .connected:
+            return "\(store.turboActive ? "⚡ " : "")Fire Stick (\(store.savedHost))"
+        case .connecting:
+            return "Conectando..."
+        case .awaitingAuth:
+            return "Autorize na TV..."
+        case .error:
+            return "Erro de conexão"
+        case .disconnected:
+            return store.savedHost.isEmpty ? "Conectar Fire Stick" : "Desconectado (\(store.savedHost))"
+        }
+    }
+
+    private var authBanner: some View {
+        HStack(spacing: 10) {
+            Text("📺").font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Autorize na TV")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.orange)
+                Text("Marque \"Sempre permitir\" e clique em Permitir no Fire Stick.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.9))
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.orange.opacity(0.45), lineWidth: 1))
+    }
+
+    // MARK: - Mode Switch + Search/Voice
+
+    private var modeAndSearchRow: some View {
+        HStack {
+            HStack(spacing: 4) {
+                modeTab(title: "Botões", selected: !useTouchpad) {
+                    store.triggerHaptic()
+                    useTouchpad = false
+                }
+                modeTab(title: "Touchpad", selected: useTouchpad) {
+                    store.triggerHaptic()
+                    useTouchpad = true
+                }
+            }
+            .padding(3)
+            .background(surfaceColor, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1))
+
+            Spacer()
+
+            Button {
+                store.sendKey(.search, heavyHaptic: true)
+                showKeyboard = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "mic.fill")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0, green: 0.82, blue: 1), Color(red: 0, green: 0.47, blue: 1)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: Circle()
+                        )
+                    Text("Buscar / Voz")
+                        .font(.caption.bold())
+                        .foregroundColor(Color(red: 0.9, green: 0.97, blue: 1))
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 12)
+                .frame(height: 36)
+                .background(Color.cyan.opacity(0.18), in: Capsule())
+                .overlay(Capsule().stroke(Color.cyan.opacity(0.45), lineWidth: 1))
+            }
+        }
+    }
+
+    private func modeTab(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(selected ? .white : .gray)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(selected ? elevatedColor : .clear, in: Capsule())
+        }
+    }
+
+    // MARK: - Navigation, Media, Volume, Utilities, Shortcuts
+
+    private var navRow: some View {
+        HStack(spacing: 12) {
+            remoteButton(icon: "arrow.uturn.left", label: "Voltar") { store.sendKey(.back) }
+            remoteButton(icon: "house.fill", label: "Início", tint: accentColor) { store.sendKey(.home) }
+            remoteButton(icon: "line.3.horizontal", label: "Menu") { store.sendKey(.menu) }
+        }
+    }
+
+    private var mediaRow: some View {
+        HStack(spacing: 12) {
+            compactButton(icon: "backward.fill") { store.sendKey(.rewind) }
+            compactButton(icon: "playpause.fill") { store.sendKey(.playPause) }
+            compactButton(icon: "forward.fill") { store.sendKey(.fastForward) }
+        }
+    }
+
+    private var volumeRow: some View {
+        HStack(spacing: 0) {
+            RepeatButton(action: { store.sendKey(.volumeDown) }) {
+                Image(systemName: "minus")
+                    .font(.title3.weight(.medium))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Divider().background(Color.white.opacity(0.1))
+            Button {
+                store.sendKey(.mute)
+            } label: {
+                Image(systemName: "speaker.slash.fill")
+                    .font(.body)
+                    .foregroundColor(.gray)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Divider().background(Color.white.opacity(0.1))
+            RepeatButton(action: { store.sendKey(.volumeUp) }) {
+                Image(systemName: "plus")
+                    .font(.title3.weight(.medium))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .foregroundColor(.white)
+        .frame(height: 46)
+        .background(surfaceColor, in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1))
+    }
+
+    private var utilityRow: some View {
+        HStack(spacing: 12) {
+            Button {
+                store.triggerHaptic()
+                showKeyboard = true
+            } label: {
+                Label("Teclado", systemImage: "keyboard")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+            }
+
+            Button {
+                store.triggerHaptic()
+                showApps = true
+            } label: {
+                Label("Apps", systemImage: "square.grid.2x2")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+            }
+        }
+    }
+
+    private var shortcutsRow: some View {
+        HStack(spacing: 8) {
+            ForEach(FireApp.pinned) { app in
+                Button {
+                    store.launchApp(app)
+                } label: {
+                    Text(app.shortName)
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(app.color.gradient, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                }
+            }
+        }
+    }
+
+    private func remoteButton(icon: String, label: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(tint)
+                Text(label)
+                    .font(.caption2.weight(.medium))
+                    .foregroundColor(.gray)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background(surfaceColor, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.09), lineWidth: 1))
+        }
+    }
+
+    private func compactButton(icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(surfaceColor, in: RoundedRectangle(cornerRadius: 15))
+                .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.09), lineWidth: 1))
+        }
+    }
+}
+
+// MARK: - Circular D-Pad
+
+private struct DPadView: View {
+    let accentColor: Color
+    let onKey: (RemoteKey) -> Void
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [Color(red: 0.16, green: 0.16, blue: 0.21), Color(red: 0.09, green: 0.09, blue: 0.12)],
+                        center: .top,
+                        startRadius: 10,
+                        endRadius: 160
+                    )
+                )
+                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+
+            // Up
+            VStack {
+                RepeatButton(action: { onKey(.up) }) {
+                    Image(systemName: "chevron.up")
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.white.opacity(0.88))
+                        .frame(width: 100, height: 64)
+                }
+                Spacer()
+            }
+
+            // Down
+            VStack {
+                Spacer()
+                RepeatButton(action: { onKey(.down) }) {
+                    Image(systemName: "chevron.down")
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.white.opacity(0.88))
+                        .frame(width: 100, height: 64)
+                }
+            }
+
+            // Left
+            HStack {
+                RepeatButton(action: { onKey(.left) }) {
+                    Image(systemName: "chevron.left")
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.white.opacity(0.88))
+                        .frame(width: 64, height: 100)
+                }
+                Spacer()
+            }
+
+            // Right
+            HStack {
+                Spacer()
+                RepeatButton(action: { onKey(.right) }) {
+                    Image(systemName: "chevron.right")
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.white.opacity(0.88))
+                        .frame(width: 64, height: 100)
+                }
+            }
+
+            // OK Center
+            Button {
+                onKey(.select)
+            } label: {
+                Text("OK")
+                    .font(.headline.bold())
+                    .foregroundColor(.white)
+                    .frame(width: 86, height: 86)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 1.0, green: 0.48, blue: 0.1), Color(red: 0.91, green: 0.3, blue: 0.0)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                    .shadow(color: accentColor.opacity(0.35), radius: 12, y: 4)
+            }
+        }
+        .frame(width: 224, height: 224)
+    }
+}
+
+// MARK: - Touchpad
+
+private struct TouchpadView: View {
+    let onKey: (RemoteKey) -> Void
+    @State private var lastStepLocation: CGPoint?
+    @State private var moved = false
+
+    private let stepThreshold: CGFloat = 36
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 26)
+                .fill(Color(red: 0.10, green: 0.10, blue: 0.14))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+            VStack(spacing: 4) {
+                Text("Deslize para navegar")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.gray)
+                Text("Toque para selecionar")
+                    .font(.caption)
+                    .foregroundColor(.gray.opacity(0.7))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 224)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if lastStepLocation == nil {
+                        lastStepLocation = value.startLocation
+                        moved = false
+                    }
+                    guard let last = lastStepLocation else { return }
+                    let dx = value.location.x - last.x
+                    let dy = value.location.y - last.y
+                    if abs(dx) >= stepThreshold || abs(dy) >= stepThreshold {
+                        moved = true
+                        if abs(dx) > abs(dy) {
+                            onKey(dx > 0 ? .right : .left)
+                        } else {
+                            onKey(dy > 0 ? .down : .up)
+                        }
+                        lastStepLocation = value.location
+                    }
+                }
+                .onEnded { _ in
+                    if !moved {
+                        onKey(.select)
+                    }
+                    lastStepLocation = nil
+                    moved = false
+                }
+        )
+    }
+}
+
+// MARK: - Hold-to-Repeat Button
+
+private struct RepeatButton<Label: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var timer: Timer?
+    @State private var isPressing = false
+
+    var body: some View {
+        label()
+            .contentShape(Rectangle())
+            .scaleEffect(isPressing ? 0.9 : 1.0)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isPressing else { return }
+                        isPressing = true
+                        action()
+                        timer?.invalidate()
+                        timer = Timer.scheduledTimer(withTimeInterval: 0.34, repeats: false) { _ in
+                            timer = Timer.scheduledTimer(withTimeInterval: 0.11, repeats: true) { _ in
+                                action()
+                            }
+                        }
+                    }
+                    .onEnded { _ in
+                        isPressing = false
+                        timer?.invalidate()
+                        timer = nil
+                    }
+            )
+    }
+}

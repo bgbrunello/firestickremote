@@ -1,0 +1,45 @@
+name: Build iOS IPA (Sem Mac)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar projeto Xcode
+        run: xcodegen generate --spec project.yml
+
+      - name: Compilar FireRemote.app (sem assinatura, pronto para Sideloadly/AltStore)
+        run: |
+          xcodebuild \
+            -project FireRemote.xcodeproj \
+            -scheme FireRemote \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empacotar FireRemote.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/FireRemote.app Payload/
+          zip -r FireRemote.ipa Payload
+
+      - name: Disponibilizar FireRemote.ipa para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: FireRemote-IPA
+          path: FireRemote.ipa
