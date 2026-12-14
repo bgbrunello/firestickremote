@@ -73,14 +73,13 @@ enum RemoteKey: String {
     }
 }
 
-struct FireApp: Identifiable, Hashable {
+struct FireApp: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let shortName: String
     let packages: [String]
     let colorHex: UInt
     let isSettings: Bool
-    let isPinned: Bool
 
     var color: Color {
         Color(
@@ -90,20 +89,53 @@ struct FireApp: Identifiable, Hashable {
         )
     }
 
-    static let all: [FireApp] = [
-        FireApp(id: "prime", name: "Prime Video", shortName: "Prime", packages: ["com.amazon.avod"], colorHex: 0x00A8E1, isSettings: false, isPinned: true),
-        FireApp(id: "netflix", name: "Netflix", shortName: "Netflix", packages: ["com.netflix.ninja"], colorHex: 0xE50914, isSettings: false, isPinned: true),
-        FireApp(id: "youtube", name: "YouTube", shortName: "YouTube", packages: ["com.amazon.firetv.youtube", "com.google.android.youtube.tv"], colorHex: 0xFF1F1F, isSettings: false, isPinned: true),
-        FireApp(id: "paramount", name: "Paramount+", shortName: "Paramount+", packages: ["com.cbs.ca", "com.cbs.ott"], colorHex: 0x0064FF, isSettings: false, isPinned: true),
-        FireApp(id: "disney", name: "Disney+", shortName: "D+", packages: ["com.disney.disneyplus"], colorHex: 0x113CCF, isSettings: false, isPinned: false),
-        FireApp(id: "max", name: "Max", shortName: "Max", packages: ["com.wbd.stream", "com.hbo.hbonow"], colorHex: 0x002BE7, isSettings: false, isPinned: false),
-        FireApp(id: "globoplay", name: "Globoplay", shortName: "G", packages: ["com.globo.globotv"], colorHex: 0xFB0234, isSettings: false, isPinned: false),
-        FireApp(id: "spotify", name: "Spotify", shortName: "♪", packages: ["com.spotify.tv.android"], colorHex: 0x1DB954, isSettings: false, isPinned: false),
-        FireApp(id: "settings", name: "Configurações", shortName: "⚙", packages: ["com.amazon.tv.settings.v2"], colorHex: 0x636366, isSettings: true, isPinned: false),
+    static let defaultPinnedIds = ["prime", "netflix", "youtube", "paramount"]
+
+    static let catalog: [FireApp] = [
+        FireApp(id: "prime", name: "Prime Video", shortName: "Prime", packages: ["com.amazon.avod"], colorHex: 0x00A8E1, isSettings: false),
+        FireApp(id: "netflix", name: "Netflix", shortName: "Netflix", packages: ["com.netflix.ninja"], colorHex: 0xE50914, isSettings: false),
+        FireApp(id: "youtube", name: "YouTube", shortName: "YouTube", packages: ["com.amazon.firetv.youtube", "com.google.android.youtube.tv"], colorHex: 0xFF1F1F, isSettings: false),
+        FireApp(id: "paramount", name: "Paramount+", shortName: "Paramount+", packages: ["com.cbs.ca", "com.cbs.ott"], colorHex: 0x0064FF, isSettings: false),
+        FireApp(id: "disney", name: "Disney+", shortName: "Disney+", packages: ["com.disney.disneyplus"], colorHex: 0x113CCF, isSettings: false),
+        FireApp(id: "max", name: "Max", shortName: "Max", packages: ["com.wbd.stream", "com.hbo.hbonow"], colorHex: 0x002BE7, isSettings: false),
+        FireApp(id: "globoplay", name: "Globoplay", shortName: "Globo", packages: ["com.globo.globotv"], colorHex: 0xFB0234, isSettings: false),
+        FireApp(id: "spotify", name: "Spotify", shortName: "Spotify", packages: ["com.spotify.tv.android"], colorHex: 0x1DB954, isSettings: false),
+        FireApp(id: "twitch", name: "Twitch", shortName: "Twitch", packages: ["tv.twitch.android.app"], colorHex: 0x9146FF, isSettings: false),
+        FireApp(id: "stremio", name: "Stremio", shortName: "Stremio", packages: ["com.stremio.one"], colorHex: 0x7B5BF5, isSettings: false),
+        FireApp(id: "plex", name: "Plex", shortName: "Plex", packages: ["com.plexapp.android"], colorHex: 0xE5A00D, isSettings: false),
+        FireApp(id: "appletv", name: "Apple TV", shortName: "Apple TV", packages: ["com.apple.atve.amazon.appletv"], colorHex: 0x3A3A3C, isSettings: false),
+        FireApp(id: "crunchyroll", name: "Crunchyroll", shortName: "Crunchy", packages: ["com.crunchyroll.crunchyroid"], colorHex: 0xF47521, isSettings: false),
+        FireApp(id: "pluto", name: "Pluto TV", shortName: "Pluto", packages: ["tv.pluto.android"], colorHex: 0x222222, isSettings: false),
+        FireApp(id: "smarttube", name: "SmartTube", shortName: "SmartTube", packages: ["com.liskovsoft.smarttubetv.beta", "com.teamsmart.videomanager.tv"], colorHex: 0xCC0000, isSettings: false),
+        FireApp(id: "settings", name: "Configurações", shortName: "Config", packages: ["com.amazon.tv.settings.v2"], colorHex: 0x636366, isSettings: true),
     ]
 
-    static var pinned: [FireApp] {
-        all.filter(\.isPinned)
+    /// Builds a friendly `FireApp` entry for any user-installed package found via `pm list packages -3`.
+    static func fromDiscoveredPackage(_ pkg: String) -> FireApp {
+        if let known = catalog.first(where: { $0.packages.contains(pkg) }) {
+            return known
+        }
+        let segments = pkg.split(separator: ".").map(String.init)
+        let ignored: Set<String> = ["com", "org", "net", "tv", "br", "android", "app", "firetv", "amazon", "mobile", "ott", "leanback"]
+        let meaningful = segments.filter { !ignored.contains($0.lowercased()) }
+        let rawName = (meaningful.last ?? segments.last ?? pkg)
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+        let display = rawName.prefix(1).uppercased() + rawName.dropFirst()
+        let short = String(display.prefix(9))
+
+        let palette: [UInt] = [0xFF6A00, 0x0A84FF, 0x30D158, 0xBF5AF2, 0xFF375F, 0x64D2FF, 0xFF9F0A, 0x5E5CE6]
+        let hash = pkg.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let colorHex = palette[abs(hash) % palette.count]
+
+        return FireApp(
+            id: "pkg:\(pkg)",
+            name: display,
+            shortName: short,
+            packages: [pkg],
+            colorHex: colorHex,
+            isSettings: false
+        )
     }
 }
 

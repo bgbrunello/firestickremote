@@ -71,6 +71,14 @@ struct SettingsSheet: View {
                     }
                 }
 
+                Section("Preferências") {
+                    Toggle("Botões laterais de volume do iPhone", isOn: Binding(
+                        get: { store.hardwareVolumeEnabled },
+                        set: { store.setHardwareVolumeEnabled($0) }
+                    ))
+                    .tint(.orange)
+                }
+
                 Section("Como ativar a Depuração ADB no Fire Stick") {
                     Text("1. Configurações → Meu Fire TV → Sobre\n2. Clique 7 vezes no nome do Fire TV Stick\n3. Volte → Opções para desenvolvedores → ative Depuração ADB\n4. Na primeira conexão, marque \"Sempre permitir\" e clique em Permitir na TV.")
                         .font(.caption)
@@ -243,54 +251,107 @@ struct KeyboardSheet: View {
     }
 }
 
-// MARK: - Apps Sheet
+// MARK: - Apps Sheet (All Installed Fire Stick Apps + Custom 4 Pinned Shortcuts)
 
 struct AppsSheet: View {
     @EnvironmentObject var store: RemoteStore
     @Environment(\.dismiss) private var dismiss
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
+    @State private var searchQuery = ""
+
+    private var filteredApps: [FireApp] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return store.allApps }
+        return store.allApps.filter {
+            $0.name.localizedCaseInsensitiveContains(q) ||
+            $0.packages.contains(where: { $0.localizedCaseInsensitiveContains(q) })
+        }
+    }
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(FireApp.all) { app in
-                        Button {
-                            store.launchApp(app)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(app.shortName)
-                                    .font(.caption.bold())
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
-                                    .frame(width: 40, height: 40)
-                                    .background(app.color.gradient, in: RoundedRectangle(cornerRadius: 10))
+            List {
+                Section {
+                    HStack {
+                        Image(systemName: "star.fill")
+                            .foregroundColor(.orange)
+                        Text("Toque na ★ para escolher seus 4 atalhos fixos (\(store.pinnedAppIds.count)/4)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
 
-                                Text(app.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
+                Section("Aplicativos (\(filteredApps.count))") {
+                    ForEach(filteredApps) { app in
+                        HStack(spacing: 12) {
+                            Button {
+                                store.launchApp(app)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(app.shortName)
+                                        .font(.caption2.bold())
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.55)
+                                        .frame(width: 42, height: 38)
+                                        .background(app.color.gradient, in: RoundedRectangle(cornerRadius: 10))
 
-                                Spacer(minLength: 0)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(app.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+                                        if app.id.hasPrefix("pkg:"), let pkg = app.packages.first {
+                                            Text(pkg)
+                                                .font(.caption2)
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
                             }
-                            .padding(10)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                            .buttonStyle(.plain)
+
+                            Button {
+                                store.togglePin(app)
+                            } label: {
+                                Image(systemName: store.isPinned(app) ? "star.fill" : "star")
+                                    .font(.body)
+                                    .foregroundColor(store.isPinned(app) ? .orange : .gray)
+                                    .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(16)
             }
-            .navigationTitle("Abrir Aplicativo")
+            .searchable(text: $searchQuery, prompt: "Buscar app instalado...")
+            .navigationTitle("Aplicativos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        store.triggerHaptic()
+                        store.refreshInstalledApps(silent: false)
+                    } label: {
+                        if store.isLoadingApps {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(store.isLoadingApps)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fechar") { dismiss() }
+                }
+            }
+            .onAppear {
+                if store.allApps.count <= FireApp.catalog.count {
+                    store.refreshInstalledApps(silent: true)
                 }
             }
         }

@@ -236,6 +236,28 @@ final class AdbClient {
         }
     }
 
+    func fetchInstalledPackages(completion: @escaping ([String]) -> Void) {
+        queue.async { [weak self] in
+            guard let self, self.status == .connected else {
+                DispatchQueue.main.async { completion([]) }
+                return
+            }
+            self.runOneShotShellLocked("pm list packages -3") { result in
+                var packages: [String] = []
+                if case .success(let output) = result {
+                    for line in output.components(separatedBy: .newlines) {
+                        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed.hasPrefix("package:") {
+                            let pkg = String(trimmed.dropFirst("package:".count))
+                            if !pkg.isEmpty { packages.append(pkg) }
+                        }
+                    }
+                }
+                DispatchQueue.main.async { completion(packages) }
+            }
+        }
+    }
+
     private func tryLaunchPackagesLocked(_ packages: [String], index: Int) {
         guard index < packages.count else { return }
         let pkg = packages[index]

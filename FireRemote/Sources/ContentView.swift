@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var store: RemoteStore
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var useTouchpad = false
     @State private var showSettings = false
@@ -75,6 +76,14 @@ struct ContentView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                     .zIndex(50)
             }
+
+            HardwareVolumeBridge(
+                enabled: store.hardwareVolumeEnabled && scenePhase == .active,
+                onVolumeUp: { store.sendKey(.volumeUp) },
+                onVolumeDown: { store.sendKey(.volumeDown) }
+            )
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
         }
         .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
         .sheet(isPresented: $showSettings) {
@@ -327,7 +336,7 @@ struct ContentView: View {
 
     private func shortcutsRow(height: CGFloat) -> some View {
         HStack(spacing: 8) {
-            ForEach(FireApp.pinned) { app in
+            ForEach(store.pinnedApps) { app in
                 Button {
                     store.launchApp(app)
                 } label: {
