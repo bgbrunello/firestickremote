@@ -55,6 +55,8 @@ final class AdbClient {
     private var shellStream: Stream?
     private var monkeyDaemonStream: Stream?
     private var monkeyStream: Stream?
+    private var textCommandQueue: [String] = []
+    private var isDrainingTextQueue = false
 
     init() {
         self.rsaKey = try? AndroidRSAKey()
@@ -128,6 +130,15 @@ final class AdbClient {
         queue.async { [weak self] in
             guard let self, self.status == .connected else { return }
 
+            // Keep backspace/enter strictly ordered behind any pending typed characters
+            if (key == .backspace || key == .enter || key == .space),
+               self.monkeyStream != nil,
+               (!self.textCommandQueue.isEmpty || self.isDrainingTextQueue) {
+                self.textCommandQueue.append("press \(key.androidName)\n")
+                self.drainTextQueueLocked()
+                return
+            }
+
             // 1. Ultra-fast Turbo path via Monkey TCP (~5-15ms)
             if let ms = self.monkeyStream, self.writeToStreamLocked(ms, "press \(key.androidName)\n") {
                 return
@@ -152,27 +163,18 @@ final class AdbClient {
         queue.async { [weak self] in
             guard let self, self.status == .connected else { return }
 
-            // 1. Turbo path via Monkey TCP (works in YouTube TV, Netflix, Prime, Paramount+!)
-            if let ms = self.monkeyStream {
-                var commands = ""
-                var currentWord = ""
+            // 1. Turbo path via Monkey TCP with 38ms per-character pacing
+            // Prevents YouTube TV / Fire OS from dropping characters during fast typing!
+            if self.monkeyStream != nil {
                 for ch in clean {
                     if ch == " " {
-                        if !currentWord.isEmpty {
-                            commands += "type \(currentWord)\n"
-                            currentWord = ""
-                        }
-                        commands += "press KEYCODE_SPACE\n"
+                        self.textCommandQueue.append("press KEYCODE_SPACE\n")
                     } else {
-                        currentWord.append(ch)
+                        self.textCommandQueue.append("type \(ch)\n")
                     }
                 }
-                if !currentWord.isEmpty {
-                    commands += "type \(currentWord)\n"
-                }
-                if !commands.isEmpty, self.writeToStreamLocked(ms, commands) {
-                    return
-                }
+                self.drainTextQueueLocked()
+                return
             }
 
             // 2. Fallback via ADB shell `input text`
@@ -185,6 +187,25 @@ final class AdbClient {
                 escaped = escaped.replacingOccurrences(of: special, with: "\\\(special)")
             }
             self.runOneShotShellLocked("input text \(escaped)") { _ in }
+        }
+    }
+
+    private func drainTextQueueLocked() {
+        guard !isDrainingTextQueue else { return }
+        guard !textCommandQueue.isEmpty, let ms = monkeyStream, status == .connected else {
+            textCommandQueue.removeAll()
+            return
+        }
+
+        isDrainingTextQueue = true
+        let cmd = textCommandQueue.removeFirst()
+        _ = writeToStreamLocked(ms, cmd)
+
+        // 38ms pacing (~26 chars/sec): fast to the eye, zero dropped letters in YouTube TV
+        queue.asyncAfter(deadline: .now() + 0.038) { [weak self] in
+            guard let self else { return }
+            self.isDrainingTextQueue = false
+            self.drainTextQueueLocked()
         }
     }
 
@@ -235,6 +256,8 @@ final class AdbClient {
         shellStream = nil
         monkeyDaemonStream = nil
         monkeyStream = nil
+        textCommandQueue.removeAll()
+        isDrainingTextQueue = false
         turboActive = false
         for s in all where !s.persistent {
             s.onFinish?(.failure(error))

@@ -101,6 +101,7 @@ struct KeyboardSheet: View {
     @State private var text = ""
     @State private var lastSentText = ""
     @State private var liveTyping = true
+    @State private var debounceTask: Task<Void, Never>?
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -131,6 +132,8 @@ struct KeyboardSheet: View {
 
                 HStack(spacing: 10) {
                     Button {
+                        debounceTask?.cancel()
+                        if liveTyping { flushLiveDiff(current: text) }
                         store.sendKey(.backspace)
                         if !text.isEmpty {
                             text.removeLast()
@@ -192,6 +195,19 @@ struct KeyboardSheet: View {
             return
         }
 
+        // Wait 220ms after rapid typing before sending diff so fast keystrokes
+        // batch cleanly without flooding the Fire Stick input queue.
+        debounceTask?.cancel()
+        debounceTask = Task {
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                flushLiveDiff(current: current)
+            }
+        }
+    }
+
+    private func flushLiveDiff(current: String) {
         let oldChars = Array(lastSentText)
         let newChars = Array(current)
         var common = 0
@@ -213,7 +229,9 @@ struct KeyboardSheet: View {
     }
 
     private func submitSearch() {
+        debounceTask?.cancel()
         if liveTyping {
+            flushLiveDiff(current: text)
             store.sendKey(.enter, heavyHaptic: true)
         } else {
             if !text.isEmpty { store.sendText(text) }
