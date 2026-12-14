@@ -543,7 +543,9 @@ private struct RepeatButton<Label: View>: View {
                         timer?.invalidate()
                         timer = Timer.scheduledTimer(withTimeInterval: 0.34, repeats: false) { _ in
                             timer = Timer.scheduledTimer(withTimeInterval: 0.11, repeats: true) { _ in
-                                action()
+                                DispatchQueue.main.async {
+                                    action()
+                                }
                             }
                         }
                     }

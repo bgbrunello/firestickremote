@@ -130,6 +130,22 @@ final class AdbClient {
         queue.async { [weak self] in
             guard let self, self.status == .connected else { return }
 
+            // Volume / Mute: adjust Fire OS media volume + send hardware keyevent (for HDMI-CEC TVs)
+            if key == .volumeUp || key == .volumeDown || key == .mute {
+                let adj: String
+                switch key {
+                case .volumeUp: adj = "raise"
+                case .volumeDown: adj = "lower"
+                default: adj = "mute"
+                }
+                let volCmd = "cmd media_session volume --show --stream 3 --adj \(adj) 2>/dev/null; input keyevent \(key.androidCode) &\n"
+                if let sh = self.shellStream, self.writeToStreamLocked(sh, volCmd) {
+                    return
+                }
+                self.runOneShotShellLocked("cmd media_session volume --show --stream 3 --adj \(adj) 2>/dev/null; input keyevent \(key.androidCode)") { _ in }
+                return
+            }
+
             // Keep backspace/enter strictly ordered behind any pending typed characters
             if (key == .backspace || key == .enter || key == .space),
                self.monkeyStream != nil,

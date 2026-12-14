@@ -13,8 +13,6 @@ final class RemoteStore: ObservableObject {
     @Published var toastMessage: String?
 
     private let adb = AdbClient()
-    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
-    private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
     private var toastTask: Task<Void, Never>?
 
     init() {
@@ -26,9 +24,6 @@ final class RemoteStore: ObservableObject {
         } else {
             self.hapticsEnabled = UserDefaults.standard.bool(forKey: "fireRemoteHaptics")
         }
-
-        lightImpact.prepare()
-        mediumImpact.prepare()
 
         adb.onStatusChange = { [weak self] newStatus, turbo in
             Task { @MainActor [weak self] in
@@ -54,16 +49,12 @@ final class RemoteStore: ObservableObject {
         }
     }
 
-    /// Real native iPhone Taptic Engine vibration (works on ALL iPhones!)
+    /// Real native iPhone Taptic Engine vibration (created on-demand so it always attaches to the active scene)
     func triggerHaptic(heavy: Bool = false) {
         guard hapticsEnabled else { return }
-        if heavy {
-            mediumImpact.impactOccurred(intensity: 0.9)
-            mediumImpact.prepare()
-        } else {
-            lightImpact.impactOccurred(intensity: 0.75)
-            lightImpact.prepare()
-        }
+        let generator = UIImpactFeedbackGenerator(style: heavy ? .heavy : .rigid)
+        generator.prepare()
+        generator.impactOccurred(intensity: 1.0)
     }
 
     func connect(host: String, port: Int = 5555) {
